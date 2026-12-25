@@ -1,0 +1,29 @@
+const $ = (id) => document.getElementById(id), scene = $('scene');
+let ctx, now = null; const kept = new Map();
+const load = (id) => { if (!kept.has(id)) { const p = fetch(`/voice/${id}.mp3`).then((r) => { if (!r.ok) throw new Error('No sound'); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)); p.catch(() => kept.delete(id)); kept.set(id, p); } return kept.get(id); };
+/** One voice at a time. The button that was tapped moves with it. */
+async function say(id, button) {
+  ctx ??= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume(); now?.stop(); document.querySelector('video').pause(); const mine = now = { stop() { button.classList.remove('on'); } }; button.classList.add('on');
+  try {
+    const buffer = await load(id); if (now !== mine) return; const node = ctx.createBufferSource(), ear = ctx.createAnalyser(), wave = new Uint8Array(256); ear.fftSize = 256; node.buffer = buffer; node.connect(ear).connect(ctx.destination); node.start();
+    mine.stop = () => { mine.over = true; try { node.stop(); } catch { /* already over */ } button.classList.remove('on'); }; const over = new Promise((r) => { node.onended = () => { if (now === mine) now = null; mine.stop(); r(); }; });
+    const move = () => { if (mine.over) return; ear.getByteTimeDomainData(wave); const level = Math.max(...wave.map((v) => Math.abs(v - 128))) / 128; button.style.setProperty('--level', level); if (scene.classList.contains('talking')) scene.style.setProperty('--level', level); requestAnimationFrame(move); }; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) move(); await over;
+  } catch { mine.stop(); }
+}
+/** colour, what she says, what it means, what goes in your pot. No amount means she never gave one. */
+const SPICES = [['turmeric', 'Turmeric', '#F2A900', 'half a teaspoon', 'हल्दी आधा छोटा चम्मच डालनी है'], ['chilli', 'Red chilli', '#C5281C', 'half a teaspoon', 'लाल मिर्च आधा छोटा चम्मच डालती हूँ'], ['cumin', 'Cumin', '#8A5A2B', '1 teaspoon', 'जीरा एक छोटा चम्मच'], ['salt', 'Salt', '#FFFFFF', '', 'नमक अंदाज़ से'], ['garlic', 'Garlic', '#E8D3B0', '6 or 7 cloves', 'लहसुन की 6-7 कलियाँ डालना है'], ['ghee', 'Ghee', '#E0901A', '2 tablespoons', 'मैं 2 बड़े चम्मच घी डालती हूँ'], ['coriander', 'Coriander', '#4E7F2C', '', 'ऊपर से हरा धनिया']];
+const GLOSS = { salt: 'Salt, by feel.', coriander: 'Green coriander on top.', chilli: 'I put half a small spoon of chilli.', turmeric: 'Turmeric is half a small spoon.', cumin: 'Cumin, one small spoon.', garlic: 'Six or seven cloves of garlic.', ghee: 'I put two big spoons of ghee.' };
+let turn = 0;
+async function pour(colour) {
+  const mine = ++turn, wait = (ms) => new Promise((r) => setTimeout(r, ms)); scene.classList.remove('pour'); $('grains').replaceChildren(); scene.style.setProperty('--c', colour); await wait(320); if (mine !== turn) return; scene.classList.add('pour');
+  for (let i = 0; i < 26; i++) { const g = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); g.setAttribute('cx', 586 + Math.random() * 28); g.setAttribute('cy', 322 + Math.random() * 6); g.setAttribute('r', 2.5 + Math.random() * 3); g.style.animationDelay = `${180 + i * 22}ms`; $('grains').append(g); }
+  await wait(1300); if (mine !== turn) return; $('grains').replaceChildren(); scene.style.setProperty('--c', 'transparent'); scene.classList.remove('pour');
+}
+SPICES.forEach(([id, name, colour, amount, words]) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', 'false'); b.title = name; b.style.setProperty('--c', colour);
+  b.onclick = async () => { const mine = ++turn; for (const o of $('tin').children) o.setAttribute('aria-pressed', o === b); $('words').textContent = words; $('gloss').textContent = GLOSS[id]; $('hint').textContent = name; $('amount').textContent = '…'; $('name').textContent = name; document.querySelector('.yours').classList.remove('none'); scene.classList.remove('pour', 'unsaid'); scene.style.setProperty('--c', 'transparent'); scene.classList.add('talking');
+    await say(id, b); if (mine !== turn) return; scene.classList.remove('talking'); $('amount').textContent = amount || 'She never said'; $('name').textContent = amount ? name : `${name} goes on the list to ask her`; document.querySelector('.yours').classList.toggle('none', !amount); if (amount) pour(colour); else scene.classList.add('unsaid'); };
+  $('tin').append(b); });
+const LANGS = [['hi', 'Hindi', 'हल्दी कितनी डालनी है? एक छोटी चम्मच या बस एक चुटकी?'], ['bn', 'Bengali', 'হলুদ কতটা দেব? এক ছোট চামচ, নাকি শুধু এক চিমটি?'], ['ta', 'Tamil', 'மஞ்சள் தூள் எவ்வளவு போடணும்? ஒரு சின்ன ஸ்பூனா, இல்ல ஒரு சிட்டிகையா?'], ['te', 'Telugu', 'పసుపు ఎంత వేయాలి? ఒక చిన్న చెంచానా, లేక చిటికెడా?'], ['mr', 'Marathi', 'हळद किती घालायची? एक छोटा चमचा, की फक्त चिमूटभर?'], ['gu', 'Gujarati', 'હળદર કેટલી નાખવાની? એક નાની ચમચી કે બસ એક ચપટી?'], ['kn', 'Kannada', 'ಅರಿಶಿನ ಎಷ್ಟು ಹಾಕಬೇಕು? ಒಂದು ಸಣ್ಣ ಚಮಚವೇ, ಅಥವಾ ಒಂದು ಚಿಟಿಕೆ ಸಾಕೇ?'], ['ml', 'Malayalam', 'മഞ്ഞൾ എത്ര ഇടണം? ഒരു ചെറിയ സ്പൂണോ, അതോ ഒരു നുള്ളോ?'], ['pa', 'Punjabi', 'ਹਲਦੀ ਕਿੰਨੀ ਪਾਉਣੀ ਹੈ? ਇੱਕ ਛੋਟਾ ਚਮਚਾ ਜਾਂ ਬਸ ਇੱਕ ਚੁਟਕੀ?'], ['or', 'Odia', 'ହଳଦୀ କେତେ ପକାଇବି? ଗୋଟିଏ ଛୋଟ ଚାମଚ, ନା ଖାଲି ଚିମୁଟାଏ?'], ['en', 'English', 'How much turmeric? One small spoon, or just a pinch?']];
+const show = (i, button) => { const [id, , text] = LANGS[i]; $('ask').textContent = text; $('ask').lang = id; for (const o of $('langs').children) o.setAttribute('aria-pressed', o === button); };
+LANGS.forEach(([id, name], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => { ++turn; scene.classList.remove('talking'); show(i, b); say(`ask-${id}`, b); }; $('langs').append(b); });
+show(0, $('langs').children[0]); document.querySelector('video').addEventListener('play', () => now?.stop());

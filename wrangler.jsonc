@@ -1,0 +1,7 @@
+{
+  // The landing page only. The app is a separate Worker, deployed from its own repository.
+  "name": "andaaz-home",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./public" }
+}
